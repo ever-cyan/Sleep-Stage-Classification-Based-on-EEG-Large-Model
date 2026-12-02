@@ -1,7 +1,3 @@
-#逐受试者加载数据 → 单位转换与低通滤波 → 按 30 秒睡眠分期切无重叠窗口
-# → 窗口级逐通道 z-score → 按受试者随机划分 Train/Valid/Test
-# → 按标签目录将每个窗口保存为独立 .pt 文件。
-
 from braindecode.datasets import SleepPhysionet
 from braindecode.preprocessing import preprocess, Preprocessor
 from braindecode.preprocessing import create_windows_from_events
@@ -76,7 +72,7 @@ for sub in range(39,83): # This dataset contains subjects 0 to 82 with missing s
     windows_dataset = create_windows_from_events(
         dataset, trial_start_offset_samples=0, trial_stop_offset_samples=0,
         window_size_samples=window_size_samples,
-        window_stride_samples=window_size_samples, preload=True, mapping=mapping)#on_missing='warn'   # 或者 'ignore'处理那些不在mapping中的M和？标签
+        window_stride_samples=window_size_samples, preload=True, mapping=mapping)
     #(x, y, crop_inds)
     # x:EEG 窗口数据；
     # y:睡眠分期标签

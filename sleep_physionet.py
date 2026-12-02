@@ -1,15 +1,7 @@
 # Authors: Hubert Banville <hubert.jbanville@gmail.com>
 #
 # License: BSD (3-clause)
-
-#个人注释
-# dataset = SleepPhysionet(
-#     subject_ids=[40],
-#     crop_wake_mins=30,
-#     recording_ids=[1]
-# )
-#这份代码包含了加载流程和其中省略的部分
-#是prepare_sleep.py文件的加载数据隐含前置
+#SleepPhysionet具体结构
 
 from __future__ import annotations
 
