@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import os
 
 # 数据集路径
-data_dir = "./DataSet/sleep-cassette"
+data_dir = "datasets/physionet-sleep-data"
 psg_file = os.path.join(data_dir, "SC4001E0-PSG.edf")
 hyp_file = os.path.join(data_dir, "SC4001EC-Hypnogram.edf")
 

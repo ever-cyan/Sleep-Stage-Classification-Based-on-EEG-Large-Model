@@ -1,74 +1,75 @@
-import mne
-import numpy as np
-import matplotlib.pyplot as plt
+from pathlib import Path
 import os
+# 放在所有 import mne / braindecode 之前
+os.environ['MNE_DATA'] = str(Path(__file__).resolve().parent / 'datasets')
 
-# 数据集路径
-data_dir = "./DataSet/sleep-cassette"
-psg_file = os.path.join(data_dir, "SC4001E0-PSG.edf")
-hyp_file = os.path.join(data_dir, "SC4001EC-Hypnogram.edf")
 
-# ---------- 1. 读取 PSG 数据 ----------
-print("--- 正在读取 PSG 文件 ---")
-raw = mne.io.read_raw_edf(psg_file, preload=True)
-print(f"采样率: {raw.info['sfreq']} Hz")
-print(f"总时长: {raw.times[-1] / 3600:.2f} 小时")
-print("包含的通道列表:", raw.ch_names)
+from braindecode.datasets import SleepPhysionet
+from braindecode.preprocessing import create_windows_from_events
+import numpy as np
 
-# 提取两个脑电 + Event marker 标记通道
-target_channels = ['EEG Fpz-Cz', 'EEG Pz-Oz', 'Event marker']
-existing_chs = [ch for ch in target_channels if ch in raw.ch_names]
-if not existing_chs:
-    raise ValueError("未找到目标通道！")
-print(f"提取的通道: {existing_chs}")
 
-raw_eeg = raw.copy().pick(existing_chs)
+dataset = SleepPhysionet(
+    subject_ids=[42],
+    crop_wake_mins=30,
+    recording_ids=[1]
+)
 
-# ---------- 2. 读取 Hypnogram 标签 ----------
-print("\n--- 正在读取 Hypnogram 标签文件 ---")
-annotations = mne.read_annotations(hyp_file)
-print(f"总共包含 {len(annotations)} 个睡眠阶段标注段。")
-print("前 10 个标注如下：")
-for i in range(min(10, len(annotations))):
-    onset = annotations[i]['onset']
-    duration = annotations[i]['duration']
-    desc = annotations[i]['description']
-    print(f"  片段 {i+1}: 开始时间 {onset:.1f}s, 持续 {duration}s, 标签: '{desc}'")
+print("=" * 60)
+print("1) dataset 整体类型")
+print("=" * 60)
+print("type(dataset):", type(dataset))
+print("len(dataset)（总时间点数）:", len(dataset))
+print("len(dataset.datasets)（记录条数）:", len(dataset.datasets))
 
-raw_eeg.set_annotations(annotations)
+raw_ds = dataset.datasets[0]
+print("\n单条记录类型:", type(raw_ds))
+print("raw_ds.raw 类型:", type(raw_ds.raw))
 
-# ---------- 3. 打印在EEG时间范围内的标注（前20个） ----------
-print("\n--- 与 EEG 数据时间范围对应的睡眠阶段标注（前 20 个） ---")
-tmax = raw_eeg.times[-1]
-count = 0
-for ann in annotations:
-    if ann['onset'] <= tmax:
-        count += 1
-        print(f"  开始 {ann['onset']:.1f}s, 持续 {ann['duration']}s, 阶段: {ann['description']}")
-        if count >= 20:
-            break
+raw = raw_ds.raw
+print("\n" + "=" * 60)
+print("2) MNE Raw 对象")
+print("=" * 60)
+print(raw)
+print("通道名 ch_names:", raw.ch_names)
+print("采样率 sfreq:", raw.info["sfreq"])
+print("总时长(秒):", raw.times[-1])
+data = raw.get_data()
+print("数据 shape (n_channels, n_times):", data.shape)
+print("数据 dtype:", data.dtype)
+print("通道 0 单位编码 unit:", raw.info["chs"][0]["unit"], "(107 = FIFF_UNIT_V)")
+print("通道 0 前 5 个采样值 (V):", data[0, :5])
+print("通道 0 前 5 个采样值 (μV):", data[0, :5] * 1e6)
 
-# ---------- 4. 绘制波形图（三路） ----------
-print("\n--- 正在生成波形图 ---")
-start_time = 0
-duration = 600
-sfreq = raw_eeg.info['sfreq']
-start_sample = int(start_time * sfreq)
-end_sample = int((start_time + duration) * sfreq)
+print("\n" + "=" * 60)
+print("3) description")
+print("=" * 60)
+print("raw_ds.description 类型:", type(raw_ds.description))
+print(raw_ds.description)
+print("\ndataset.description 类型:", type(dataset.description))
+print(dataset.description)
+print("dataset.description 列名:", dataset.description.columns.tolist())
 
-data, times = raw_eeg[:, start_sample:end_sample]
+print("\n" + "=" * 60)
+print("4) 切窗后 windows_dataset")
+print("=" * 60)
+mapping = {
+    "Sleep stage W": 0, "Sleep stage 1": 1, "Sleep stage 2": 2,
+    "Sleep stage 3": 3, "Sleep stage 4": 3, "Sleep stage R": 4
+}
+windows_dataset = create_windows_from_events(
+    dataset,
+    trial_start_offset_samples=0,
+    trial_stop_offset_samples=0,
+    window_size_samples=3000,
+    window_stride_samples=3000,
+    preload=True,
+    mapping=mapping,
+)
+print("windows_dataset 类型:", type(windows_dataset))
+print("窗口总数 len(windows_dataset):", len(windows_dataset))
 
-fig, axes = plt.subplots(nrows=len(existing_chs), ncols=1, figsize=(15, 8), sharex=True)
-for idx, ch_name in enumerate(existing_chs):
-    ax = axes[idx]
-    ax.plot(times, data[idx], linewidth=0.5, color='k')
-    ax.set_ylabel('Amplitude')
-    ax.set_title(ch_name, fontsize=12)
-    ax.grid(True, alpha=0.3)
-
-axes[-1].set_xlabel('Time (seconds)')
-plt.suptitle(f'Sleep EEG + Event marker - Subject SC4001\n{start_time}-{start_time+duration} seconds', fontsize=14)
-plt.tight_layout()
-plt.show()
-
-# fig.savefig('eeg_with_marker.png', dpi=300)
+X, y, crop_inds = windows_dataset[0]
+print("\n单个窗口 X 的 shape:", np.asarray(X).shape)
+print("单个窗口 y (标签):", y)
+print("crop_inds:", crop_inds, " -> [窗口序号, 起始样本, 结束样本]")
